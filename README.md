@@ -60,12 +60,13 @@ controls. Codex retains its default sandbox and approval settings.
 The `codex-gpu` target uses the same persistent agent home and workspace
 with NVIDIA CDI GPU access (`nvidia.com/gpu=all`). It retains normal
 network isolation and requires the same host CDI setup as `just gpu`.
-GPU mode explicitly uses `--sandbox danger-full-access --ask-for-approval on-request`.
+GPU mode explicitly uses `--sandbox danger-full-access --ask-for-approval never`
+to avoid interrupting autonomous runs for command approvals.
 The internal Codex sandbox hides NVIDIA device nodes; disabling it in GPU
 mode restores CUDA access. The normal Codex launcher is unchanged.
 Rootless Podman remains active, but Codex can access all container-visible
-files, including agent credentials and the workspace SSH key. Approval
-requests are not a replacement for filesystem isolation.
+files, including agent credentials and the workspace SSH key. Command approvals are disabled in GPU mode; Podman isolation and
+least-privilege agent credentials remain essential.
 A manual launch with these flags passed nvidia-smi and a CUDA vector-add
 numerical test on an RTX 5080. The updated recipe still needs a smoke test.
 
@@ -410,3 +411,17 @@ Additional read-only directories under `/opt` (for example `/opt/cide`) are
 supported, except `/opt` itself and container-owned installations (`rust`,
 `lean`, `pipx`, `python-extra`, `neovim`, `setup`). System and agent-state
 mount protections remain in place.
+
+### OpenCode with a host-local model
+
+From the repository directory, run:
+
+```sh
+just opencode-host run --model local/local "Write a hello world in Rust."
+```
+
+This uses the current directory as the writable agent workspace and explicitly enables Podman host networking, so localhost refers to the host. This reduces network isolation and exposes host-local network services to the agent. The normal `just opencode run ...` command retains default networking. Existing workspace-based OpenCode commands remain supported.
+
+If present, the regular file `~/.config/opencode/opencode.json` is mounted read-only at the same path for OpenCode sessions. Symlinked configurations are resolved on the host and their regular-file targets are mounted read-only. Other host configuration files and API-key files are not mounted automatically. Ensure the configured URL and port match your running model server.
+
+`just opencode-gpu <workspace>` also enables host networking, alongside NVIDIA GPU access, so existing OpenCode GPU wrappers can reach localhost model servers. This exposes host-local network services; Codex GPU networking is unchanged.

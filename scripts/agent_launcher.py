@@ -25,6 +25,18 @@ os.execv(binary, [str(binary), *sys.argv[2:]])
 
 def main(agent):
     args = sys.argv[1:]
+    if agent == "opencode" and args and args[0] in ("dispatch", "host"):
+        mode = args.pop(0)
+        if mode == "host" or not args or args[0] == "run":
+            try:
+                project = initialize(".")
+                launch("agent-host" if mode == "host" else "agent",
+                       [project], ["python3", "-c", BOOTSTRAP, agent, *args],
+                       not args, opencode_config=True)
+            except (ValueError, OSError) as exc:
+                sys.exit(str(exc))
+            return
+        args.insert(0, "start")
     if len(args) < 2:
         sys.exit("Usage: mode workspace [read-only directories...] [-- agent arguments]")
     mode = args.pop(0)
@@ -41,13 +53,32 @@ def main(agent):
     try:
         project = initialize(args[0])
         profile = {"gpu": "agent-gpu", "login": "agent-login"}.get(mode, "agent")
+        if agent == "opencode" and mode == "gpu":
+            profile = "agent-gpu-host"
         interactive = mode in ("start", "gpu", "resume", "login") or (agent == "opencode" and mode == "logout")
         if agent == "codex":
-            commands = {"start": [], "gpu": ["--sandbox", "danger-full-access", "--ask-for-approval", "on-request"], "resume": ["resume", "--last"], "exec": ["exec", *options], "login": ["login"], "status": ["login", "status"], "logout": ["logout"]}
+            commands = {
+                "start": [],
+                "gpu": ["--sandbox", "danger-full-access", "--ask-for-approval", "never"],
+                "resume": ["resume", "--last"],
+                "exec": ["exec", *options],
+                "login": ["login"],
+                "status": ["login", "status"],
+                "logout": ["logout"]
+            }
             if mode == "gpu":
-                print("GPU mode: Codex internal sandbox disabled; Podman isolation remains active.", file=sys.stderr)
+                print("GPU mode: Codex internal sandbox and command approval prompts disabled; Podman isolation remains active.", file=sys.stderr)
         else:
-            commands = {"start": [], "gpu": [], "resume": ["--continue"], "exec": ["run", *options], "login": ["auth", "login", *options], "status": ["auth", "list", *options], "logout": ["auth", "logout", *options]}
-        launch(profile, [project, *args[1:]], ["python3", "-c", BOOTSTRAP, agent, *commands[mode]], interactive)
+            commands = {
+                "start": [],
+                "gpu": [],
+                "resume": ["--continue"],
+                "exec": ["run", *options],
+                "login": ["auth", "login", *options],
+                "status": ["auth", "list", *options],
+                "logout": ["auth", "logout", *options]
+            }
+        kwargs = {"opencode_config": True} if agent == "opencode" else {}
+        launch(profile, [project, *args[1:]], ["python3", "-c", BOOTSTRAP, agent, *commands[mode]], interactive, **kwargs)
     except (ValueError, OSError) as exc:
         sys.exit(str(exc))

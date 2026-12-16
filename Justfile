@@ -67,8 +67,11 @@ codex-gpu +projects:
 opencode-update project=".":
     python3 scripts/run.py agent {{quote(project)}} -- install-opencode
 
-opencode +projects:
-    python3 scripts/opencode.py start "$@"
+opencode *args:
+    python3 scripts/opencode.py dispatch "$@"
+
+opencode-host *args:
+    python3 scripts/opencode.py host "$@"
 
 opencode-gpu +projects:
     python3 scripts/opencode.py gpu "$@"

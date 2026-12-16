@@ -6,8 +6,8 @@ import grp
 import sys
 from pathlib import Path
 
-PROFILES = ("dev", "agent", "agent-login", "agent-gpu", "offline", "gpu", "gpu-gui")
-AGENTS = ("agent", "agent-login", "agent-gpu")
+PROFILES = ("dev", "agent", "agent-login", "agent-host", "agent-gpu-host", "agent-gpu", "offline", "gpu", "gpu-gui")
+AGENTS = ("agent", "agent-login", "agent-host", "agent-gpu-host", "agent-gpu")
 
 def overlap(a, b):
     return a == b or a in b.parents or b in a.parents
@@ -42,7 +42,7 @@ def directories(project, extras, home, state):
         result.append(path)
     return project, result
 
-def launch(profile, paths, command=(), interactive=False):
+def launch(profile, paths, command=(), interactive=False, *, opencode_config=False):
     uid, gid = os.getuid(), os.getgid()
     user = pwd.getpwuid(uid).pw_name
     home = Path(os.environ["HOME"]).resolve()
@@ -78,7 +78,7 @@ def launch(profile, paths, command=(), interactive=False):
     mounts.extend((p, p, "ro") for p in extras)
     if profile == "offline":
         args.append("--network=none")
-    if profile in ("gpu", "gpu-gui", "agent-gpu"):
+    if profile in ("gpu", "gpu-gui", "agent-gpu", "agent-gpu-host"):
         args.append("--device=nvidia.com/gpu=all")
     if profile == "gpu-gui":
         runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
@@ -90,7 +90,7 @@ def launch(profile, paths, command=(), interactive=False):
             raise ValueError(f"Wayland socket missing: {socket}")
         env.update(XDG_RUNTIME_DIR=runtime, WAYLAND_DISPLAY=display)
         mounts.append((socket, socket, "rw"))
-    if profile == "agent-login":
+    if profile in ("agent-login", "agent-host", "agent-gpu-host"):
         args.append("--network=host")
     if profile in AGENTS:
         env["CODEX_HOME"] = str(home / ".codex")
@@ -99,6 +99,13 @@ def launch(profile, paths, command=(), interactive=False):
             mounts.append((ssh, home / ".ssh", "rw"))
         (sandbox / ".cargo").mkdir(exist_ok=True)
         env["CARGO_HOME"] = str(home / ".cargo")
+    if opencode_config:
+        config = home / ".config/opencode/opencode.json"
+        if config.exists() or config.is_symlink():
+            source = config.resolve(strict=True)
+            if not source.is_file() or ":" in str(source):
+                raise ValueError(f"Unsafe OpenCode config: {config}")
+            mounts.append((source, config, "ro"))
     for key, value in env.items():
         args.extend(["-e", f"{key}={value}"])
     for source, target, mode in mounts:
